@@ -77,10 +77,53 @@ def minimize(hwnd: int) -> None:
         pass
 
 
+# Коды клавиш Windows (VK). Не зависят от раскладки: Ctrl+V работает и при русской раскладке, где библиотека
+# keyboard ищет букву «v» в текущей раскладке и не находит (вероятная причина «вставка не доходит до поля»).
+_VK_NAMED = {
+    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "windows": 0x5B, "win": 0x5B, "left windows": 0x5B,
+    "enter": 0x0D, "return": 0x0D, "backspace": 0x08, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "space": 0x20,
+    "page up": 0x21, "pageup": 0x21, "page down": 0x22, "pagedown": 0x22, "end": 0x23, "home": 0x24,
+    "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "delete": 0x2E, "del": 0x2E, "insert": 0x2D,
+    "=": 0xBB, "plus": 0xBB, "-": 0xBD, "minus": 0xBD, "/": 0xBF, ".": 0xBE, ",": 0xBC,
+}
+_EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B}
+
+
+def vk_codes(combo: str):
+    """«ctrl+shift+t» → [0x11, 0x10, 0x54]; неизвестная клавиша → None (тогда — библиотека keyboard)."""
+    parts = [p.strip().lower() for p in combo.replace("++", "+plus").split("+")]
+    out = []
+    for p in parts:
+        if p in _VK_NAMED:
+            out.append(_VK_NAMED[p])
+        elif len(p) == 1 and "a" <= p <= "z":
+            out.append(ord(p.upper()))
+        elif len(p) == 1 and p.isdigit():
+            out.append(ord(p))
+        elif p.startswith("f") and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
+            out.append(0x6F + int(p[1:]))
+        else:
+            return None
+    return out or None
+
+
+def _press_vk(codes) -> None:
+    u = _user32()
+    for c in codes:
+        u.keybd_event(c, 0, 1 if c in _EXTENDED else 0, 0)
+    time.sleep(0.01)
+    for c in reversed(codes):
+        u.keybd_event(c, 0, (1 if c in _EXTENDED else 0) | 2, 0)
+
+
 def keys(combo: str, times: int = 1) -> None:
-    import keyboard
+    codes = vk_codes(combo)
     for i in range(times):
-        keyboard.send(combo)
+        if codes:
+            _press_vk(codes)
+        else:
+            import keyboard
+            keyboard.send(combo)
         if i % 40 == 39:
             time.sleep(0.02)
 

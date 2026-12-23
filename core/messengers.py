@@ -1184,7 +1184,30 @@ _SERVICES = re.compile(r"ютуб\w*|youtube|spotify|спотиф\w*|гугл\w*
                        r"нетфликс\w*|твич\w*|twitch|вконтакте|\bвк\b|tiktok|тикток\w*|рутуб\w*|rutube", re.I)
 
 
+_SECOND_CMD = re.compile(r"\s+(?:и|а потом|потом|затем|and then|and)\s+(?:позвони|набери|открой|напомни|поставь|включи|"
+                         r"выключи|найди|запусти|call|open|remind|set|play)\b", re.I)
+_MANY = re.compile(r"^(?:и|и ещё|и еще|and)\s+(?:маме|папе|брату|сестре|бабушке|дедушке|[А-ЯЁA-Z][\wё-]+)\b", re.I)
+
+
 def intent(text: str, last: str = None):
+    """Разбор фразы; после — проверки, чтобы сообщение не ушло не тому или с куском другой команды (раунд 19.12)."""
+    r = _intent(text, last)
+    if not (isinstance(r, tuple) and r and r[0] == "reply" and len(r) >= 4):
+        return r
+    msg = (r[3] or "").strip()
+    if _MANY.match(msg):                         # «напиши Назару и маме, что я дома» — двоим, пусть разберётся мозг
+        return None
+    if _SECOND_CMD.search(msg):                  # «напиши маме привет и позвони папе» — две команды
+        return None
+    if re.fullmatch(r"что[- ]?(?:нибудь|то)(?:\s+\w+)?|something(?:\s+\w+)?", msg, re.I):
+        return None                              # «напиши что-нибудь маме» — придумать текст должен мозг
+    clean = re.sub(r"^(?:a\s+)?(?:message|text|note)[,]?\s+(?:saying|that|to say)?[,\s]*", "", msg, flags=re.I)
+    if clean != msg and clean:
+        r = r[:3] + (clean,) + tuple(clean if (x and x == msg) else x for x in r[4:])
+    return r
+
+
+def _intent(text: str, last: str = None):
     t = " ".join((text or "").split()).strip()
     if not t:
         return None
@@ -1286,7 +1309,8 @@ def intent(text: str, last: str = None):
             who = re.sub(r"\s+(?:в|во|на)$", "", who).strip()
         ak = ak or _app_in(t)[0]
         first = (who.split() or [""])[0]
-        if who and stems(who) and len(who.split()) <= 3 and (_KIN.match(first) or first[:1].isupper() or known_app(who)):
+        if who and stems(who) and len(who.split()) <= 3 and (_KIN.match(first) or first[:1].isupper() or known_app(who)
+                                                              or _in_phonebook(who)):
             return ("open", ak, who, (m.group(1) or "").lower())
     m = _TEACH.match(t)
     if m:
@@ -1307,6 +1331,9 @@ def intent(text: str, last: str = None):
             who = ""
         if app or (who and known_app(who)):
             return ("read", app or known_app(who), who)
+        if who and len(who.split()) <= 2 and (_KIN.match(norm(who.split()[0])) or _in_phonebook(who)
+                                               or who[:1].isupper()):
+            return ("read", "whatsapp", who)              # «прочитай сообщения от мамы» — человек из книжки → WhatsApp
     m = _SEND.search(t)
     if not m:
         return None
@@ -1339,7 +1366,8 @@ def intent(text: str, last: str = None):
             if len(contact.split()) > 3:
                 contact, gist = contact.split()[0], " ".join(contact.split()[1:]) + " " + gist
             cw = contact.split()
-            if len(cw) >= 2 and not cw[1][:1].isupper() and norm(cw[0]) not in _POSS and _in_phonebook(cw[0]) \
+            if len(cw) >= 2 and not cw[1][:1].isupper() and norm(cw[0]) not in _POSS \
+                    and (_in_phonebook(cw[0]) or _KIN.match(norm(cw[0])) or cw[0][:1].isupper()) \
                     and not _in_phonebook(contact):           # «назару привет, это Атлас» → «назару» + «привет, это Атлас»
                 contact, gist = cw[0], " ".join(cw[1:]) + ", " + gist
         else:
@@ -1347,6 +1375,9 @@ def intent(text: str, last: str = None):
             if not words:
                 return None
             n = 2 if len(words) > 1 and norm(words[0]) in _POSS else 1     # «моей маме привет» — контакт из двух слов
+            if n == 1 and len(words) > 2 and words[0][:1].isupper() and words[1][:1].isupper() \
+                    and re.fullmatch(r"[А-ЯЁA-Z][а-яёa-z]+", words[1]):
+                n = 2                                                  # «Назару Алиеву привет» — имя и фамилия
             contact, gist = " ".join(words[:n]), " ".join(words[n:])
             last_w = words[-1].strip(" .,!?")
             if len(words) >= 2 and not words[0][:1].isupper() and not _KIN.match(norm(words[0])) \

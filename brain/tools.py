@@ -393,6 +393,14 @@ def _run_one_tool(name: str, args: dict):
         print(f"[защита] {name}: {blocked[:90]}")
         return blocked, False, 0
     args = _repair_args(name, args or {})
+    if guard is not None:
+        try:
+            danger = guard.risky(name, args, str(state.turn.get("question") or ""))
+        except Exception:
+            danger = None
+        if danger:
+            print(f"[защита] {name}: {danger[:90]}")
+            return danger, False, 0
     func = AVAILABLE_FUNCTIONS.get(name)
     start = time.time()
     if not func:

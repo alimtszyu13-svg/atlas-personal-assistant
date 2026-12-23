@@ -129,6 +129,23 @@ def wiring():
 
 
 @test
+def irreversible_actions_ask_first():
+    """Раунд 19.12: «очисти корзину» опустошала её без «да», kill_process мог убить csrss/Atlas, git — reset --hard."""
+    from core import guard as G
+    assert G.risky("empty_recycle_bin", {}, "очисти корзину") and G.risky("empty_recycle_bin", {}, "empty the trash")
+    assert G.risky("empty_recycle_bin", {}, "да") is None and G.risky("empty_recycle_bin", {}, "да, очисти") is None
+    for p in ("csrss.exe", "explorer", "python.exe", "Winlogon"):
+        assert G.risky("kill_process", {"name": p}, "да убей") , p
+    assert G.risky("kill_process", {"name": "chrome.exe"}, "закрой хром принудительно") is None
+    for c in ("reset --hard HEAD~3", "clean -fdx", "push --force origin main", "checkout -- .", "branch -D old"):
+        assert G.risky("run_git_command", {"command": c}, "сделай " + c), c
+        assert G.risky("run_git_command", {"command": c}, "да") is None, c
+    for c in ("status", "log -1", "pull", "push origin main", "diff"):
+        assert G.risky("run_git_command", {"command": c}, "покажи git " + c) is None, c
+    assert G.risky("run_git_command", {"command": "reset --hard"}, "да") is None
+
+
+@test
 def brain_tools_wrap_external_and_block():          # последним: подменяет модули ядра
     from tests import stubs
     stubs.install()
@@ -151,6 +168,13 @@ def brain_tools_wrap_external_and_block():          # последним: под
     assert not ok and "confirmation" in res
     state.turn.update(question="да", tainted=False)
     assert tools._run_one_tool("confirm_message_send", {})[1]
+    emptied = []
+    tools.AVAILABLE_FUNCTIONS["empty_recycle_bin"] = lambda: emptied.append(1) or "Recycle Bin emptied."
+    state.turn.update(question="очисти корзину", tainted=False)
+    res, ok, _ = tools._run_one_tool("empty_recycle_bin", {})
+    assert not ok and "Очистить корзину навсегда" in res and emptied == [], res
+    state.turn.update(question="да", tainted=False)
+    assert tools._run_one_tool("empty_recycle_bin", {})[1] and emptied == [1]
     from brain import prompt
     assert "EXTERNAL TEXT" in prompt.SYSTEM_PROMPT and G.SYSTEM_RULE in prompt.SYSTEM_PROMPT
 

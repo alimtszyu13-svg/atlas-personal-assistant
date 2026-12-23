@@ -23,18 +23,19 @@ def main() -> int:
     failed, total_ok, total, t0 = [], 0, 0, time.time()
     for s in suites:
         t1 = time.time()
+        print(f"… {s}", flush=True)                      # видно, на каком наборе застряло, даже если процесс висит
         try:
             r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", s)], cwd=ROOT, capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=600, env=env)
+                               text=True, encoding="utf-8", errors="replace", timeout=300, env=env)
             out, code = r.stdout + r.stderr, r.returncode
         except subprocess.TimeoutExpired:
-            out, code = "тесты не закончились за 10 минут", 1
+            out, code = "тесты не закончились за 5 минут", 1
         m = re.search(r"Тестов пройдено: (\d+) из (\d+)", out)
         good = code == 0 and m and m.group(1) == m.group(2)
         if m:
             total_ok += int(m.group(1))
             total += int(m.group(2))
-        print(f"{'✓' if good else '✗'} {s}: {m.group(0) if m else 'итоговой строки нет'} ({time.time() - t1:.1f} с)")
+        print(f"{'✓' if good else '✗'} {s}: {m.group(0) if m else 'итоговой строки нет'} ({time.time() - t1:.1f} с)", flush=True)
         if not good:
             failed.append(s)
             print("\n".join("    " + ln for ln in out.splitlines()[-40:]))

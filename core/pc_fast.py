@@ -30,6 +30,13 @@ def default_runner(cmd: str) -> str:
         return f"error: {e}"
 
 
+def _write_to(text: str):
+    """«открой гугл и пиши …», «напиши в блокноте …» — открыть, встать в поле, печатать (core/write_to)."""
+    from core import write_to
+    plan = write_to.parse(text)
+    return write_to.run(plan) if plan else None
+
+
 def _handlers(text: str, last, announce, local, runner, on_full, ru_default, nested) -> dict:
     """Метка маршрутизатора → как её выполнить. Ответ None = «не моё», маршрут идёт к следующей заявке."""
     from core import (call_secretary, disk_clean, file_ops, form_fill, game_mode, messengers, prompter, proofread,
@@ -52,6 +59,7 @@ def _handlers(text: str, last, announce, local, runner, on_full, ru_default, nes
         "call_secretary": lambda: call_secretary.handle(text),
         "prompter": lambda: prompter.handle(text),
         "messengers": lambda: messengers.handle(text, last=last),
+        "write_to": lambda: _write_to(text) if local else None,
         "pending_disk": lambda: disk_clean.handle(text, announce=announce, last=last),
         "pending_proofread": lambda: proofread.handle(text, last=last),
         "pending_where": lambda: where_saved.handle(text, last=last),

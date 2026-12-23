@@ -51,6 +51,11 @@ def _messengers(t, c):
     return messengers.intent(t, c["last"]) is not None
 
 
+def _write_to(t, c):
+    from core import write_to
+    return write_to.is_mine(t)
+
+
 def _pending_disk(t, c):
     from core import disk_clean
     return bool(disk_clean.pending()) and disk_clean.intent(t, c["last"]) in (("confirm",), ("cancel",))
@@ -236,6 +241,7 @@ INTENTS = [
     ("call_secretary", _call_secretary, "pc_fast"),
     ("prompter", _prompter, "pc_fast"),
     ("messengers", _messengers, "pc_fast"),
+    ("write_to", _write_to, "pc_fast"),
     ("pending_disk", _pending_disk, "pc_fast"),
     ("pending_proofread", _pending_proof, "pc_fast"),
     ("pending_where", _pending_where, "pc_fast"),

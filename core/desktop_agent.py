@@ -382,7 +382,8 @@ def _paste(text: str) -> None:
     except Exception:
         old = None
     pyperclip.copy(text)
-    pyautogui.hotkey("ctrl", "v")
+    from core import win_input
+    win_input.keys("ctrl+v")                         # по коду клавиши — работает и при русской раскладке
     time.sleep(0.2)
     if old is not None:
         try:
@@ -419,7 +420,8 @@ def desktop_type(text: str, index: int = -1, enter: bool = False, replace: bool 
         except Exception:
             pyautogui.click(el["x"], el["y"])
         if replace:
-            pyautogui.hotkey("ctrl", "a")
+            from core import win_input
+            win_input.keys("ctrl+a")
     _paste(str(text))
     if enter:
         pyautogui.press("enter")
@@ -445,7 +447,12 @@ def desktop_hotkey(keys: str) -> str:
             return "Отказываюсь — это окно самого Atlas."
         _activate(_target["hwnd"])
     keys_ = [_KEYMAP.get(p, p) for p in parts]
-    pyautogui.hotkey(*keys_) if len(keys_) > 1 else pyautogui.press(keys_[0])
+    from core import win_input
+    combo = "+".join({"win": "windows", "pageup": "page up", "pagedown": "page down"}.get(k, k) for k in keys_)
+    if win_input.vk_codes(combo):
+        win_input.keys(combo)                        # по кодам клавиш — не зависит от раскладки
+    else:
+        pyautogui.hotkey(*keys_) if len(keys_) > 1 else pyautogui.press(keys_[0])
     return f"Нажал {'+'.join(keys_)}.\n" + _refresh()
 
 
